@@ -5,7 +5,7 @@ from content.md with a line   @@name args .  Fields are separated by "|",
 options are key=value, lists inside a field use "," or ";".  See
 references/diagram-catalog.md for the user-facing documentation.
 """
-import html, re
+import html, re, sys
 
 # ----------------------------------------------------------------- helpers
 def _fields(args):
@@ -14,7 +14,7 @@ def _fields(args):
     for p in parts:
         if not p:
             continue
-        m = re.match(r"^([A-Za-z_]+)=(.*)$", p)
+        m = re.match(r"^([A-Za-z_]+)\s*=(.*)$", p)
         if m:
             opts[m.group(1)] = m.group(2).strip()
         else:
@@ -29,6 +29,33 @@ def _svg(w, h, body, cap=None, cls="dg"):
 def _t(s):
     return html.escape(s)
 
+def _warn(msg):
+    print(f"diagram warning: {msg}", file=sys.stderr)
+
+def _wrap(s, width):
+    """Greedy word-wrap into lines of at most `width` characters.
+
+    Warns when an assembled line still exceeds `width`, which normally means
+    a single word too long for one text line inside the box."""
+    lines = []
+    for para in s.split("\n"):
+        words = para.split()
+        if not words:
+            lines.append("")
+            continue
+        cur = words[0]
+        for w in words[1:]:
+            if len(cur) + 1 + len(w) <= width:
+                cur += " " + w
+            else:
+                lines.append(cur)
+                cur = w
+        lines.append(cur)
+    for ln in lines:
+        if len(ln) > width:
+            _warn(f"text {ln!r} is longer than one line ({width} characters) and will overflow its box")
+    return lines
+
 MATH = 'font-family="Latin Modern Math, DejaVu Math TeX Gyre, STIX Two Math, serif"'
 SERIF = 'font-family="Lora, Georgia, serif" font-style="italic"'
 
@@ -41,13 +68,20 @@ def _arrow_defs(pal, id_="arr", color=None):
 def flow(pal, args):
     """@@flow Step one | Step two | Step three | cap=..."""
     steps, o = _fields(args)
-    n = len(steps); bw = int(o.get("w", 150)); bh = 46; gap = 34
+    n = len(steps); bw = int(o.get("w", 150)); gap = 34
+    wrap_chars = max(6, int(bw / 8))
+    step_lines = [_wrap(s, wrap_chars) for s in steps]
+    max_lines = max(len(ls) for ls in step_lines)
+    bh = max(46, 14 + max_lines * 18)
     w = n * bw + (n - 1) * gap + 8; h = bh + 8
     out = [_arrow_defs(pal)]
-    for i, s in enumerate(steps):
+    for i, (s, lines) in enumerate(zip(steps, step_lines)):
         x = 4 + i * (bw + gap)
         out.append(f'<rect x="{x}" y="4" width="{bw}" height="{bh}" rx="8" fill="{pal["tint"]}" stroke="{pal["accent"]}" stroke-width="1.5"/>')
-        out.append(f'<text x="{x+bw/2}" y="{4+bh/2+5}" text-anchor="middle" font-size="14" font-weight="600" fill="{pal["ink"]}">{_t(s)}</text>')
+        cy = 4 + bh / 2 + 5
+        for j, ln in enumerate(lines):
+            ty = cy + (j - (len(lines) - 1) / 2) * 18
+            out.append(f'<text x="{x+bw/2}" y="{ty}" text-anchor="middle" font-size="14" font-weight="600" fill="{pal["ink"]}">{_t(ln)}</text>')
         if i < n - 1:
             ax = x + bw + 4
             out.append(f'<path d="M{ax} {4+bh/2} H{ax+gap-10}" stroke="{pal["accent"]}" stroke-width="2" fill="none" marker-end="url(#arr)"/>')
@@ -77,21 +111,28 @@ def ladder(pal, args):
     items, o = _fields(args)
     items = [(i.split(":", 1) + [""])[:2] for i in items]
     bw = 112; gap = 26; n = len(items)
+    wrap_chars = max(6, int(bw / 6.5))
+    name_lines = [_wrap(name, wrap_chars) for _, name in items]
+    max_lines = max(len(ls) for ls in name_lines)
+    bh = 64 + (max_lines - 1) * 14
     out = []
-    for i, (s, name) in enumerate(items):
+    for i, ((s, name), lines) in enumerate(zip(items, name_lines)):
         x = 4 + i * (bw + gap)
         shade = 1 - i * (0.8 / max(n, 2))
-        out.append(f'<rect x="{x}" y="6" width="{bw}" height="64" rx="8" fill="{pal["tint"]}" stroke="{pal["accent"]}" stroke-width="1.5" opacity="{shade:.2f}"/>')
+        out.append(f'<rect x="{x}" y="6" width="{bw}" height="{bh}" rx="8" fill="{pal["tint"]}" stroke="{pal["accent"]}" stroke-width="1.5" opacity="{shade:.2f}"/>')
+        if len(s) > 7:
+            _warn(f"symbol {s!r} is longer than the box width ({bw}px); shorten it or use a 1–4 character symbol")
         out.append(f'<text x="{x+bw/2}" y="38" text-anchor="middle" font-size="26" {MATH} fill="{pal["ink"]}">{_t(s)}</text>')
-        out.append(f'<text x="{x+bw/2}" y="60" text-anchor="middle" font-size="11.5" fill="{pal["muted"]}">{_t(name)}</text>')
+        for j, ln in enumerate(lines):
+            out.append(f'<text x="{x+bw/2}" y="{60 + j * 14}" text-anchor="middle" font-size="11.5" fill="{pal["muted"]}">{_t(ln)}</text>')
         if i < n - 1:
             out.append(f'<text x="{x+bw+gap/2}" y="43" text-anchor="middle" font-size="18" fill="{pal["accent"]}">›</text>')
     W = 4 + n * bw + (n - 1) * gap + 4
     if o.get("left"):
-        out.append(f'<text x="4" y="92" font-size="11.5" fill="{pal["muted"]}">{_t(o["left"])}</text>')
+        out.append(f'<text x="4" y="{bh+28}" font-size="11.5" fill="{pal["muted"]}">{_t(o["left"])}</text>')
     if o.get("right"):
-        out.append(f'<text x="{W-4}" y="92" text-anchor="end" font-size="11.5" fill="{pal["muted"]}">{_t(o["right"])}</text>')
-    return _svg(W, 100, "".join(out), o.get("cap"))
+        out.append(f'<text x="{W-4}" y="{bh+28}" text-anchor="end" font-size="11.5" fill="{pal["muted"]}">{_t(o["right"])}</text>')
+    return _svg(W, bh + 36, "".join(out), o.get("cap"))
 
 # ----------------------------------------------------------------- venn
 def venn3(pal, args):
@@ -353,7 +394,11 @@ def tree(pal, args):
         width[n] = max(1, sum(measure(k) for k in kids)) if kids else 1
         return width[n]
     measure(root)
-    bw, bh, gx, gy = 120, 34, 16, 50
+    bw, gx, gy = 120, 16, 50
+    wrap_chars = max(6, int(bw / 6.6))
+    node_lines = {n: _wrap(n, wrap_chars) for n in order}
+    max_lines = max((len(ls) for ls in node_lines.values()), default=1)
+    bh = 34 if max_lines == 1 else 22 + max_lines * 15
     def place(n, x0, depth):
         w = width[n] * (bw + gx)
         pos_xy[n] = (x0 + w / 2, 20 + depth * (bh + gy))
@@ -370,7 +415,11 @@ def tree(pal, args):
         depth = int((y - 20) / (bh + gy))
         fill = pal["tint"] if depth == 0 else "#fff"
         out.append(f'<rect x="{x-bw/2}" y="{y-bh/2}" width="{bw}" height="{bh}" rx="7" fill="{fill}" stroke="{pal["accent"]}" stroke-width="1.5"/>')
-        out.append(f'<text x="{x}" y="{y+5}" text-anchor="middle" font-size="12" font-weight="{700 if depth==0 else 500}" fill="{pal["ink"]}">{_t(n)}</text>')
+        lines = node_lines.get(n, [n])
+        for j, ln in enumerate(lines):
+            ty = y + (j - (len(lines) - 1) / 2) * 15 + 5
+            ty = int(ty) if ty == int(ty) else ty
+            out.append(f'<text x="{x}" y="{ty}" text-anchor="middle" font-size="12" font-weight="{700 if depth==0 else 500}" fill="{pal["ink"]}">{_t(ln)}</text>')
     W = width[root] * (bw + gx) + 8; H = 20 + (max(int((y - 20) / (bh + gy)) for _, y in pos_xy.values()) + 1) * (bh + gy)
     return _svg(W, H, "".join(out), o.get("cap"))
 
