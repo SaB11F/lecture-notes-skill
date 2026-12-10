@@ -1,6 +1,6 @@
 # Diagram catalog
 
-Syntax: one line, `@@name field | field | key=value`. Fields are positional, options are `key=value`. Lists inside a field use `,` (or `;` where noted). Every diagram accepts `cap=…` for a caption. Colours come from the course accent plus a fixed 4-colour categorical set, so all diagrams in a document match.
+Syntax: one line, `@@name field | field | key=value`. Fields are positional, options are `key=value`, with optional spaces around `=`: `cap = Title` is read as `cap=Title`. A text field that itself looks like `name = …` (e.g. bare `x = y`) must be written with math delimiters (`$x = y$`) so it is not mistaken for an option. Lists inside a field use `,` (or `;` where noted). Every diagram accepts `cap=…` for a caption. Colours come from the course accent plus a fixed 4-colour categorical set, so all diagrams in a document match.
 
 If a diagram you need is not here, write inline SVG directly in content.md (raw HTML is allowed). Match the look: `font-family="Inter"`, stroke-width 1.5, accent colour for primary shapes, `#6b7280` for secondary text, wrap in `<figure class="dg">…<figcaption>…</figcaption></figure>`.
 
@@ -32,7 +32,9 @@ If a diagram you need is not here, write inline SVG directly in content.md (raw 
 
 **nested** — each set is `symbol; name; top-right note; bottom-right examples`. Outer first. Keep to 3–5 levels.
 
-**tree** — one field, rules separated by `;`, `parent > child, child`. Keep labels short (≤ 16 characters) — boxes are fixed width.
+**flow / ladder** — step labels and ladder names wrap onto extra lines inside their fixed-width boxes (the box grows taller). A symbol or word too long for one line prints a warning in the build output.
+
+**tree** — one field, rules separated by `;`, `parent > child, child`. Labels wider than the box wrap onto extra lines and the box grows taller. Keep labels short (≤ 16 characters) for a compact tree.
 
 **space** — a dot grid (5 mm) with a faint "work space" label in the document language. Choose height by effort: 2.5–3 cm (one line), 4–5 cm (short derivation/table), 6–7 cm (proof, case analysis, truth table).
 
